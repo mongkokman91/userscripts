@@ -1,18 +1,84 @@
 // ==UserScript==
 // @name         Google Search Link Grabber (Fixed v4)
 // @namespace    http://tampermonkey.net/
-// @version      4.0
+// @version      4.2
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/Google%20Search%20Link%20Grabber%20%28Fixed%20v4%29.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/Google%20Search%20Link%20Grabber%20%28Fixed%20v4%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/Google%20Search%20Link%20Grabber%20%28Fixed%20v4%29.user.js
-// @description  Ultra-aggressive link extraction with YouTube video ID preservation
+// @description  Open direct Google results and optionally copy search links.
 // @author       You
 // @match        *://*.google.com/search*
 // @match        *://*.google.ca/search*
 // @grant        GM_setClipboard
+// @include      /^https?:\/\/(?:www\.)?google\.(?:[a-z]{2,3}|(?:com|co)\.[a-z]{2})\/(?:search|webhp)(?:[/?#]|$)/
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
+// @noframes
 // @run-at       document-idle
 // ==/UserScript==
 
+(function () {
+    'use strict';
+
+    const googleSearchHost = /^(?:www\.)?google\.(?:[a-z]{2,3}|(?:com|co)\.[a-z]{2})$/;
+    if (!googleSearchHost.test(location.hostname) || !['/search', '/webhp'].includes(location.pathname)) return;
+
+    function makeDirect(anchor) {
+        if (anchor.getAttribute('onmousedown')?.includes('return rwt')) {
+            anchor.removeAttribute('onmousedown');
+        }
+        let redirect;
+        try { redirect = new URL(anchor.href); } catch { return; }
+        if (!googleSearchHost.test(redirect.hostname) || redirect.pathname !== '/url') return;
+
+        const destination = redirect.searchParams.get('url') || redirect.searchParams.get('q');
+        if (!destination) return;
+        try {
+            const link = new URL(destination);
+            if (link.protocol === 'https:' || link.protocol === 'http:') anchor.href = link.href;
+        } catch {
+            // Google also uses /url for non-web destinations.
+        }
+    }
+
+    function updateLinks(node) {
+        if (node.matches?.('a[href]')) makeDirect(node);
+        node.querySelectorAll?.('a[href]').forEach(makeDirect);
+    }
+
+    updateLinks(document);
+    new MutationObserver((changes) => {
+        for (const change of changes) {
+            if (change.type === 'attributes') {
+                updateLinks(change.target);
+            } else {
+                change.addedNodes.forEach(updateLinks);
+            }
+        }
+    }).observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['href', 'onmousedown']
+    });
+
+    for (const event of ['mousedown', 'click', 'auxclick']) {
+        document.addEventListener(event, ({ target }) => {
+            const anchor = target.closest?.('a[href]');
+            if (anchor) makeDirect(anchor);
+        }, true);
+    }
+
+    const key = 'searchLinkButton';
+    const enabled = GM_getValue(key, false);
+    GM_registerMenuCommand(enabled ? 'Hide the search link copy button' : 'Show the search link copy button', () => {
+        GM_setValue(key, !enabled);
+        location.reload();
+    });
+})();
+
+if (location.pathname === '/search' && GM_getValue('searchLinkButton', false)) {
 (function() {
     'use strict';
 
@@ -127,7 +193,6 @@
             var urlArray = Array.from(urls);
 
             console.log('Clean URLs extracted:', urlArray.length);
-            console.log('URLs:', urlArray);
 
             if (urlArray.length > 0) {
                 GM_setClipboard(urlArray.join('\n'));
@@ -152,3 +217,4 @@
 
     setInterval(injectButton, 2000);
 })();
+}
