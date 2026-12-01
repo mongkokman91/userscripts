@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RFD Auto Thread Extractor (v4.8 - Multi-Thread Picker)
 // @namespace    http://tampermonkey.net/
-// @version      4.8
+// @version      4.8.2
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
@@ -18,6 +18,7 @@
 // @grant        GM_xmlhttpRequest
 // @connect      forums.redflagdeals.com
 // @run-at       document-idle
+// @grant        GM_registerMenuCommand
 // ==/UserScript==
 
 (function() {
@@ -854,4 +855,36 @@ ${'='.repeat(70)}
         isThreadPage ? initThreadPage() : initIndexPage();
     }
 
+})();
+
+(function () {
+    'use strict';
+
+    function hideSponsoredRows() {
+        for (const row of document.querySelectorAll('.sticky')) {
+            if ((row.innerText || row.textContent || '').includes('[Sponsored]')) row.hidden = true;
+        }
+    }
+
+    hideSponsoredRows();
+    if (document.readyState !== 'complete') window.addEventListener('load', hideSponsoredRows, { once: true });
+
+    if (location.hostname !== 'forums.redflagdeals.com') return;
+    GM_registerMenuCommand('Copy RFD thread URLs', () => {
+        const urls = new Set();
+        for (const link of document.links) {
+            const url = new URL(link.href);
+            if (!/https?:/.test(url.protocol) || url.hostname !== 'forums.redflagdeals.com' ||
+                !/-[0-9]{6,8}\/?$/.test(url.pathname) || /\/(?:user|m)\//.test(url.pathname)) continue;
+            url.search = '';
+            url.hash = '';
+            urls.add(url.href);
+        }
+        if (!urls.size) {
+            alert('No RFD thread links found on this page.');
+            return;
+        }
+        GM_setClipboard([...urls].join('\n'));
+        GM_notification({ text: 'Copied ' + urls.size + ' RFD thread URL(s).', timeout: 2000 });
+    });
 })();
