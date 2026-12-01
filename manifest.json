@@ -64,7 +64,7 @@
   },
   {
     "name": "Google Search Link Grabber (Fixed v4)",
-    "version": "4.0",
+    "version": "4.2",
     "path": "scripts/Google Search Link Grabber (Fixed v4).user.js",
     "namespace": "http://tampermonkey.net/",
     "status": "active",
