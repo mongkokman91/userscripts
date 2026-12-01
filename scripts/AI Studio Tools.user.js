@@ -2,6 +2,9 @@
 // @name         Google AI Studio | Conversation/Chat Markdown-Export/Download (XHR/DOM)
 // @namespace    https://greasyfork.org/en/users/1462137-piknockyou
 // @version      3.1.4
+// @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/AI%20Studio%20Tools.user.js
+// @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/AI%20Studio%20Tools.user.js
+// @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/AI%20Studio%20Tools.user.js
 // @author       Piknockyou (vibe-coded)
 // @license      AGPL-3.0
 // @description  Exports the full conversation to Markdown with collapsible thinking blocks and code execution. Supports dual extraction modes: XHR (instant, recommended) and DOM (scroll-based fallback).
@@ -11,8 +14,6 @@
 // @grant        GM_getValue
 // @grant        GM_addStyle
 // @run-at       document-start
-// @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/AI%20Studio%20Tools.user.js
-// @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/AI%20Studio%20Tools.user.js
 // ==/UserScript==
 
 (function() {

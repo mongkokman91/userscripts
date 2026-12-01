@@ -9,6 +9,15 @@
     "update_policy": "github-auto-update"
   },
   {
+    "name": "Google AI Studio | Conversation/Chat Markdown-Export/Download (XHR/DOM)",
+    "version": "3.1.4",
+    "path": "scripts/AI Studio Tools.user.js",
+    "namespace": "https://greasyfork.org/en/users/1462137-piknockyou",
+    "status": "active",
+    "authority": "mongkokman91/userscripts",
+    "update_policy": "github-auto-update"
+  },
+  {
     "name": "Advanced Link Extractor (Dark Mode + Mobile) - YouTube Compatible",
     "version": "14.0",
     "path": "scripts/Advanced Link Extractor (Dark Mode + Mobile) - YouTube Compatible.user.js",
