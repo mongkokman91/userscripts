@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RFD Auto Thread Extractor (v4.8 - Multi-Thread Picker)
 // @namespace    http://tampermonkey.net/
-// @version      4.8.3
+// @version      4.8.4
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
@@ -33,9 +33,55 @@
         let enabled = true;
         try { enabled = localStorage.getItem(storageKey) !== 'off'; } catch (_) {}
 
+        // Some forum pages ignore injected stylesheets. Fall back to individual
+        // CSS properties, and remember only the properties we own.
+        let fallbackObserver;
+        const changes = new Map();
+        const media = 'img, video, canvas, iframe, embed, object';
+        const screenColors = window.matchMedia('screen and (forced-colors: none)');
+
+        function setThemeProperty(element, key, value) {
+            let saved = changes.get(element);
+            if (!saved) changes.set(element, saved = new Map());
+            if (saved.has(key)) return;
+            const previous = [element.style.getPropertyValue(key), element.style.getPropertyPriority(key)];
+            element.style.setProperty(key, value, 'important');
+            saved.set(key, { previous, applied: element.style.getPropertyValue(key) });
+        }
+
+        function clearFallback() {
+            fallbackObserver?.disconnect();
+            fallbackObserver = undefined;
+            for (const [element, properties] of changes) {
+                for (const [key, { previous, applied }] of properties) {
+                    if (element.style.getPropertyValue(key) !== applied || element.style.getPropertyPriority(key) !== 'important') continue;
+                    if (previous[0]) element.style.setProperty(key, ...previous);
+                    else element.style.removeProperty(key);
+                }
+            }
+            changes.clear();
+        }
+
+        function applyFallback() {
+            setThemeProperty(root, 'filter', 'invert(1) hue-rotate(180deg)');
+            setThemeProperty(root, 'background-color', '#fff');
+            const fixMedia = el => setThemeProperty(el, 'filter', 'hue-rotate(-180deg) invert(1)');
+            root.querySelectorAll(media).forEach(fixMedia);
+            fallbackObserver = new MutationObserver(records => {
+                for (const record of records) for (const node of record.addedNodes) {
+                    if (node.nodeType !== 1) continue;
+                    if (node.matches(media)) fixMedia(node);
+                    node.querySelectorAll(media).forEach(fixMedia);
+                }
+                for (const el of changes.keys()) if (!el.isConnected) changes.delete(el);
+            });
+            fallbackObserver.observe(root, { childList: true, subtree: true });
+        }
+
         function applyTheme() {
+            clearFallback();
             document.getElementById(styleId)?.remove();
-            if (!enabled) return;
+            if (!enabled || !screenColors.matches) return;
             // Don't double-invert if the separate dark-mode userscript already runs here.
             if ([root, document.body].some(el => el && /invert\(/.test(getComputedStyle(el).filter))) return;
             const style = document.createElement('style');
@@ -50,9 +96,14 @@
                 }
             `;
             (document.head || root).appendChild(style);
+            if (!/invert\(/.test(getComputedStyle(root).filter)) {
+                style.remove();
+                applyFallback();
+            }
         }
 
         applyTheme();
+        screenColors.addEventListener('change', applyTheme);
         if (typeof GM_registerMenuCommand === 'function') {
             GM_registerMenuCommand('Toggle RFD dark mode', () => {
                 enabled = !enabled;
@@ -62,7 +113,7 @@
         }
     }
 
-    setupRfdDarkMode();
+    try { setupRfdDarkMode(); } catch (err) { console.warn('RFD dark mode:', err); }
 
     // ─────────────────────────────────────────────
     // PAGE TYPE DETECTION
