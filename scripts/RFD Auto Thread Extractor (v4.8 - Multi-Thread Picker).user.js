@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RFD Auto Thread Extractor (v4.8 - Multi-Thread Picker)
 // @namespace    http://tampermonkey.net/
-// @version      4.8.2
+// @version      4.8.3
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
@@ -23,6 +23,46 @@
 
 (function() {
     'use strict';
+
+    // Site-wide, reversible appearance only. Keep extraction and its permissions unchanged.
+    function setupRfdDarkMode() {
+        if (window.top !== window.self) return;
+        const root = document.documentElement;
+        const styleId = 'rfd-extractor-dark-mode';
+        const storageKey = 'rfd-extractor:dark-mode';
+        let enabled = true;
+        try { enabled = localStorage.getItem(storageKey) !== 'off'; } catch (_) {}
+
+        function applyTheme() {
+            document.getElementById(styleId)?.remove();
+            if (!enabled) return;
+            // Don't double-invert if the separate dark-mode userscript already runs here.
+            if ([root, document.body].some(el => el && /invert\(/.test(getComputedStyle(el).filter))) return;
+            const style = document.createElement('style');
+            style.id = styleId;
+            style.textContent = `
+                @media screen and (forced-colors: none) {
+                    html { filter: invert(1) hue-rotate(180deg) !important; background-color: #fff !important; }
+                    /* Reverse the root filter once, on the media itself, not its wrappers. */
+                    img, video, canvas, iframe, embed, object {
+                        filter: hue-rotate(-180deg) invert(1) !important;
+                    }
+                }
+            `;
+            (document.head || root).appendChild(style);
+        }
+
+        applyTheme();
+        if (typeof GM_registerMenuCommand === 'function') {
+            GM_registerMenuCommand('Toggle RFD dark mode', () => {
+                enabled = !enabled;
+                try { localStorage.setItem(storageKey, enabled ? 'on' : 'off'); } catch (_) {}
+                applyTheme();
+            });
+        }
+    }
+
+    setupRfdDarkMode();
 
     // ─────────────────────────────────────────────
     // PAGE TYPE DETECTION
