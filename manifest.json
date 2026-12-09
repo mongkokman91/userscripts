@@ -91,7 +91,7 @@
   },
   {
     "name": "RFD Auto Thread Extractor (v4.8 - Multi-Thread Picker)",
-    "version": "4.8.4",
+    "version": "4.8.5",
     "path": "scripts/RFD Auto Thread Extractor (v4.8 - Multi-Thread Picker).user.js",
     "namespace": "http://tampermonkey.net/",
     "status": "active",
