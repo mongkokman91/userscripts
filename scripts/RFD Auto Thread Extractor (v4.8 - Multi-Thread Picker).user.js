@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RFD Auto Thread Extractor (v4.8 - Multi-Thread Picker)
 // @namespace    http://tampermonkey.net/
-// @version      4.8.4
+// @version      4.8.5
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
@@ -228,6 +228,12 @@
         });
     }
 
+    function preparePlainTextExport(text, keepLineBreaks = false) {
+        if (keepLineBreaks) return text;
+        // Replace line breaks with a space so words never run together.
+        return text.replace(/[ \t]*(?:[\r\n\u0085\u2028\u2029][ \t]*)+/g, ' ').trim();
+    }
+
     function showCopyOrShareChoice(text, markdownText, totalPosts, lastPage, threadTitle) {
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
@@ -245,6 +251,7 @@
 
             if (hasShareAPI) html += `<button id="shareBtn" style="padding:16px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;border:none;border-radius:8px;font-size:16px;font-weight:bold;cursor:pointer;">📤 Share to App</button>`;
             html += `<button id="downloadBtn" style="padding:16px;background:#2196F3;color:white;border:none;border-radius:8px;font-size:16px;font-weight:bold;cursor:pointer;">📥 Download as Markdown</button>
+                <label style="display:flex;gap:8px;align-items:center;color:#555;font-size:14px;"><input type="checkbox" id="keepExportLineBreaks"> Keep line breaks for copy/share</label>
                 <button id="copyBtn" style="padding:16px;background:#4CAF50;color:white;border:none;border-radius:8px;font-size:16px;font-weight:bold;cursor:pointer;">📋 Copy to Clipboard</button>
                 <button id="cancelBtn" style="padding:12px;background:#666;color:white;border:none;border-radius:8px;font-size:14px;cursor:pointer;">❌ Cancel</button>
             </div>`;
@@ -253,9 +260,10 @@
             overlay.appendChild(modal);
             document.body.appendChild(overlay);
 
-            if (hasShareAPI) modal.querySelector('#shareBtn').onclick = () => { document.body.removeChild(overlay); resolve({ action: 'share', text }); };
+            const plainText = () => preparePlainTextExport(text, modal.querySelector('#keepExportLineBreaks').checked);
+            if (hasShareAPI) modal.querySelector('#shareBtn').onclick = () => { document.body.removeChild(overlay); resolve({ action: 'share', text: plainText() }); };
             modal.querySelector('#downloadBtn').onclick = () => { document.body.removeChild(overlay); resolve({ action: 'download', text: markdownText, title: threadTitle }); };
-            modal.querySelector('#copyBtn').onclick = () => { document.body.removeChild(overlay); resolve({ action: 'copy', text }); };
+            modal.querySelector('#copyBtn').onclick = () => { document.body.removeChild(overlay); resolve({ action: 'copy', text: plainText() }); };
             modal.querySelector('#cancelBtn').onclick = () => { document.body.removeChild(overlay); resolve({ action: 'cancel' }); };
         });
     }
@@ -362,6 +370,7 @@
                     if (contentElem) {
                         const clone = contentElem.cloneNode(true);
                         clone.querySelectorAll('.bbcode_quote, .signature, .quote, [class*="signature"]').forEach(el => el.remove());
+                        clone.querySelectorAll('br').forEach(el => el.replaceWith(' '));
                         const content = clone.textContent.replace(/\s+/g, ' ').trim();
                         if (content) posts.push({ username, timestamp, content, postId, contentHash: hashString(content.substring(0, 100)) });
                     }
