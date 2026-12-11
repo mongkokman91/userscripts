@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google AI Studio Rapid Fixed Batch Keep Last 100
 // @namespace    http://tampermonkey.net/
-// @version      7.1
+// @version      7.2
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/Google%20AI%20Studio%20Rapid%20Fixed%20Batch%20Keep%20Last%20100.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/Google%20AI%20Studio%20Rapid%20Fixed%20Batch%20Keep%20Last%20100.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/Google%20AI%20Studio%20Rapid%20Fixed%20Batch%20Keep%20Last%20100.user.js
@@ -9,6 +9,7 @@
 // @match        https://aistudio.google.com/prompts/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=google.com
 // @grant        GM_addStyle
+// @require      https://raw.githubusercontent.com/mongkokman91/userscripts/b24aea216564a639e285963123b8df2859ad5479/lib/ai-studio-turn-deletion.js
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -554,55 +555,6 @@
         );
     }
 
-    function findDeleteButton(
-        menuElement
-    ) {
-        if (!menuElement) {
-            return null;
-        }
-
-        const candidates =
-            Array.from(
-                menuElement.querySelectorAll(
-                    'button, [role="menuitem"]'
-                )
-            );
-
-        return (
-            candidates.find(element => {
-                const text =
-                    (
-                        element.textContent || ''
-                    )
-                        .replace(/\s+/g, ' ')
-                        .trim()
-                        .toLowerCase();
-
-                if (
-                    text === 'delete' ||
-                    text.includes('delete turn') ||
-                    text.includes('delete message')
-                ) {
-                    return true;
-                }
-
-                const icon =
-                    element.querySelector(
-                        '.material-symbols-outlined, mat-icon'
-                    );
-
-                return (
-                    icon &&
-                    icon.textContent
-                        .trim()
-                        .toLowerCase() ===
-                        'delete'
-                );
-            }) ||
-            null
-        );
-    }
-
     function findConfirmationButton() {
         const dialogs =
             Array.from(
@@ -693,50 +645,21 @@
 
         await closeOpenOverlays();
 
-        const optionsButton =
-            getMoreOptionsButton(
-                oldestTurn
-            );
+        const { failure } = await aiStudioTurnDeletion.initiate(oldestTurn, {
+            getTrigger: getMoreOptionsButton,
+            waitForMenu: () => waitForCondition(getOpenMenu, MENU_TIMEOUT_MS, 30),
+            closeMenu: (_, reason) => reason === 'missing-command' && closeOpenOverlays(),
+            allowAlternateMarkup: true
+        });
 
-        if (!optionsButton) {
-            return {
-                success: false,
-                reason:
-                    'The oldest turn options button was not found.'
+        if (failure) {
+            const reasons = {
+                'missing-trigger': 'The oldest turn options button was not found.',
+                'missing-menu': 'The turn menu did not open.',
+                'missing-command': 'The Delete command was not found.'
             };
+            return { success: false, reason: reasons[failure] };
         }
-
-        optionsButton.click();
-
-        const menu =
-            await waitForCondition(
-                () => getOpenMenu(),
-                MENU_TIMEOUT_MS,
-                30
-            );
-
-        if (!menu) {
-            return {
-                success: false,
-                reason:
-                    'The turn menu did not open.'
-            };
-        }
-
-        const deleteButton =
-            findDeleteButton(menu);
-
-        if (!deleteButton) {
-            await closeOpenOverlays();
-
-            return {
-                success: false,
-                reason:
-                    'The Delete command was not found.'
-            };
-        }
-
-        deleteButton.click();
 
         const confirmationButton =
             await waitForCondition(
