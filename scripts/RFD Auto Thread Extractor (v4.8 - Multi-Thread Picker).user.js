@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RFD Auto Thread Extractor (v4.8 - Multi-Thread Picker)
 // @namespace    http://tampermonkey.net/
-// @version      4.8.5
+// @version      4.8.6
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/RFD%20Auto%20Thread%20Extractor%20%28v4.8%20-%20Multi-Thread%20Picker%29.user.js
@@ -78,10 +78,12 @@
             fallbackObserver.observe(root, { childList: true, subtree: true });
         }
 
+        const hasDarkReader = () => root.hasAttribute('data-darkreader-mode') || !!document.head?.querySelector('meta[name="darkreader"], .darkreader--dynamic');
+
         function applyTheme() {
             clearFallback();
             document.getElementById(styleId)?.remove();
-            if (!enabled || !screenColors.matches) return;
+            if (!enabled || !screenColors.matches || hasDarkReader()) return;
             // Don't double-invert if the separate dark-mode userscript already runs here.
             if ([root, document.body].some(el => el && /invert\(/.test(getComputedStyle(el).filter))) return;
             const style = document.createElement('style');
@@ -104,8 +106,18 @@
 
         applyTheme();
         screenColors.addEventListener('change', applyTheme);
+        // Dark Reader can activate after this userscript or be toggled without reloading.
+        let darkReaderWasActive = hasDarkReader();
+        const observeDarkReader = new MutationObserver(() => {
+            const active = hasDarkReader();
+            if (active === darkReaderWasActive) return;
+            darkReaderWasActive = active;
+            applyTheme();
+        });
+        observeDarkReader.observe(root, { attributes: true, attributeFilter: ['data-darkreader-mode'] });
+        if (document.head) observeDarkReader.observe(document.head, { childList: true });
         if (typeof GM_registerMenuCommand === 'function') {
-            GM_registerMenuCommand('Toggle RFD dark mode', () => {
+            GM_registerMenuCommand('Toggle built-in RFD dark mode', () => {
                 enabled = !enabled;
                 try { localStorage.setItem(storageKey, enabled ? 'on' : 'off'); } catch (_) {}
                 applyTheme();
@@ -469,17 +481,51 @@
     // MODE A: THREAD PAGE (existing behaviour)
     // ─────────────────────────────────────────────
 
+    // On a phone, keep the action in the page flow so site navigation stays tappable.
+    // Preserve the desktop floating control and do not change the extraction flow.
+    function placeExtractorControls(button, statusEl, label) {
+        button.type = 'button';
+        button.setAttribute('aria-label', label);
+        const compact = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+        const btnProps = ['position', 'top', 'right', 'z-index', 'padding', 'min-height', 'font-size'];
+        const statusProps = ['position', 'top', 'right', 'z-index', 'max-width'];
+        const snapshot = (el, names) => names.map(name => [name, el.style.getPropertyValue(name), el.style.getPropertyPriority(name)]);
+        const restore = (el, values) => values.forEach(([name, value, priority]) => value ? el.style.setProperty(name, value, priority) : el.style.removeProperty(name));
+        const desktopButton = snapshot(button, btnProps);
+        const desktopStatus = snapshot(statusEl, statusProps);
+        const row = document.createElement('div');
+        row.dataset.rfdExtractorTools = '';
+        row.style.cssText = 'box-sizing:border-box;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:6px 12px;width:100%;min-width:0;';
+        function render() {
+            if (!compact.matches) {
+                restore(button, desktopButton);
+                restore(statusEl, desktopStatus);
+                document.body.append(button, statusEl);
+                row.remove();
+                return;
+            }
+            Object.assign(button.style, { position: 'static', top: 'auto', right: 'auto', zIndex: 'auto', minHeight: '44px', padding: '5px 10px', fontSize: '16px' });
+            Object.assign(statusEl.style, { position: 'static', top: 'auto', right: 'auto', zIndex: 'auto', maxWidth: '100%' });
+            const header = document.querySelector('#site_header, #page-header, #page_header, header[role="banner"]');
+            const main = document.querySelector('main, [role="main"], #page-body, #content');
+            if (header?.parentElement && !header.contains(row)) header.after(row);
+            else if (main) main.prepend(row);
+            else document.body.prepend(row);
+            row.append(statusEl, button);
+        }
+        render();
+        compact.addEventListener('change', render);
+    }
+
     async function initThreadPage() {
         await waitForBody();
 
         const button = document.createElement('button');
         button.innerHTML = '📋';
         button.style.cssText = `position:fixed;top:10px;right:10px;z-index:999999999;padding:10px 14px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;border:2px solid #fff;border-radius:8px;font-size:20px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.5);cursor:pointer;font-family:Arial,sans-serif;touch-action:manipulation;`;
-        document.body.appendChild(button);
-
         const statusEl = document.createElement('div');
         statusEl.style.cssText = `position:fixed;top:55px;right:10px;z-index:999999999;padding:8px 12px;background:rgba(0,0,0,0.9);color:white;border-radius:6px;font-size:12px;display:none;max-width:200px;backdrop-filter:blur(10px);font-family:Arial,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,0.5);text-align:center;border:1px solid rgba(255,255,255,0.3);`;
-        document.body.appendChild(statusEl);
+        placeExtractorControls(button, statusEl, 'Extract this thread');
 
         const showStatus = (msg) => { statusEl.textContent = msg; statusEl.style.display = 'block'; };
         const hideStatus = () => { statusEl.style.display = 'none'; };
@@ -536,11 +582,9 @@
         button.innerHTML = '🗂️';
         button.title = 'Pick threads to extract';
         button.style.cssText = `position:fixed;top:10px;right:10px;z-index:999999999;padding:10px 14px;background:linear-gradient(135deg,#f093fb 0%,#f5576c 100%);color:white;border:2px solid #fff;border-radius:8px;font-size:20px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.5);cursor:pointer;font-family:Arial,sans-serif;touch-action:manipulation;`;
-        document.body.appendChild(button);
-
         const statusEl = document.createElement('div');
         statusEl.style.cssText = `position:fixed;top:55px;right:10px;z-index:999999999;padding:8px 12px;background:rgba(0,0,0,0.9);color:white;border-radius:6px;font-size:12px;display:none;max-width:220px;backdrop-filter:blur(10px);font-family:Arial,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,0.5);text-align:center;border:1px solid rgba(255,255,255,0.3);`;
-        document.body.appendChild(statusEl);
+        placeExtractorControls(button, statusEl, 'Pick threads to extract');
 
         const showStatus = (msg) => { statusEl.textContent = msg; statusEl.style.display = 'block'; };
         const hideStatus = () => { statusEl.style.display = 'none'; };
