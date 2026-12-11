@@ -1,7 +1,7 @@
 [
   {
     "name": "AI Studio Bulk Chat Turn & Library Item Selector/Deleter with Token-Size Badges, Largest-Turn Finder, and \"Delete Before\" Tool",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "path": "scripts/AI Studio Bulk Chat Turn & Library Item Selector-Deleter with Token-Size Badges, Largest-Turn Finder, and -Delete Before- Tool.user.js",
     "namespace": "http://tampermonkey.net/",
     "status": "active",
@@ -48,15 +48,6 @@
     "name": "Google AI Studio - Ultimate Auto-Config (v7.7)",
     "version": "7.7",
     "path": "scripts/Google AI Studio - Ultimate Auto-Config (v7.7).user.js",
-    "namespace": "http://tampermonkey.net/",
-    "status": "active",
-    "authority": "mongkokman91/userscripts",
-    "update_policy": "github-auto-update"
-  },
-  {
-    "name": "Google AI Studio Rapid Fixed Batch Keep Last 100",
-    "version": "7.2",
-    "path": "scripts/Google AI Studio Rapid Fixed Batch Keep Last 100.user.js",
     "namespace": "http://tampermonkey.net/",
     "status": "active",
     "authority": "mongkokman91/userscripts",
