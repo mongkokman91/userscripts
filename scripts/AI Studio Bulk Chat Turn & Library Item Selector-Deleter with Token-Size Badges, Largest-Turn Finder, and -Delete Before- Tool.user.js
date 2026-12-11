@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Studio Bulk Chat Turn & Library Item Selector/Deleter with Token-Size Badges, Largest-Turn Finder, and "Delete Before" Tool
 // @namespace    http://tampermonkey.net/
-// @version      0.7.0
+// @version      0.7.1
 // @homepageURL  https://github.com/mongkokman91/userscripts/blob/main/scripts/AI%20Studio%20Bulk%20Chat%20Turn%20%26%20Library%20Item%20Selector-Deleter%20with%20Token-Size%20Badges%2C%20Largest-Turn%20Finder%2C%20and%20-Delete%20Before-%20Tool.user.js
 // @updateURL    https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/AI%20Studio%20Bulk%20Chat%20Turn%20%26%20Library%20Item%20Selector-Deleter%20with%20Token-Size%20Badges%2C%20Largest-Turn%20Finder%2C%20and%20-Delete%20Before-%20Tool.user.js
 // @downloadURL  https://raw.githubusercontent.com/mongkokman91/userscripts/main/scripts/AI%20Studio%20Bulk%20Chat%20Turn%20%26%20Library%20Item%20Selector-Deleter%20with%20Token-Size%20Badges%2C%20Largest-Turn%20Finder%2C%20and%20-Delete%20Before-%20Tool.user.js
@@ -13,13 +13,14 @@
 // @grant        GM_addStyle
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @require      https://raw.githubusercontent.com/mongkokman91/userscripts/b24aea216564a639e285963123b8df2859ad5479/lib/ai-studio-turn-deletion.js
 // @run-at       document-idle
 // ==/UserScript==
 
 (function() {
     'use strict';
 
-    console.log("AI Studio Bulk Chat Turn & Library Item Selector/Deleter (v0.7.0): Script loading...");
+    console.log("AI Studio Bulk Chat Turn & Library Item Selector/Deleter (v0.7.1): Script loading...");
 
     // --- Configuration ---
     // Chat View
@@ -604,7 +605,7 @@
                 e.stopPropagation();
                 handleChatDeleteBefore(targetTurnElement);
             });
-            const deleteItem = findChatDeleteButtonInMenu(menuPanel);
+            const deleteItem = aiStudioTurnDeletion.findDeleteCommand(menuPanel);
             if (deleteItem) menuContent.insertBefore(btn, deleteItem);
             else menuContent.appendChild(btn);
         } catch (error) {
@@ -612,44 +613,29 @@
         }
     }
 
-    function findChatDeleteButtonInMenu(menuPanel) {
-        if (!menuPanel) return null;
-        const items = menuPanel.querySelectorAll('button.mat-mdc-menu-item');
-        for (const item of items) {
-            const text = item.querySelector('.mat-mdc-menu-item-text span:not([aria-hidden="true"])');
-            if (text && text.textContent.trim().toLowerCase() === 'delete') return item;
-            const icon = item.querySelector('.mat-mdc-menu-item-text span.material-symbols-outlined');
-            if (icon && icon.textContent.trim() === 'delete') return item;
-        }
-        return null;
-    }
-
     async function deleteSingleChatTurn(turnElement) {
-        const optionsComponent = turnElement.querySelector('ms-chat-turn-options');
-        const btn = optionsComponent ? optionsComponent.querySelector('button.mat-mdc-menu-trigger') : null;
-        if (!btn) {
-            console.error("GM Chat: Could not find 'more options' button:", turnElement);
-            return false;
-        }
-        btn.click();
-        await new Promise(resolve => setTimeout(resolve, MENU_APPEAR_DELAY_MS));
+        const { failure, menu } = await aiStudioTurnDeletion.initiate(turnElement, {
+            getTrigger: turn => turn.querySelector('ms-chat-turn-options button.mat-mdc-menu-trigger'),
+            async waitForMenu() {
+                await new Promise(resolve => setTimeout(resolve, MENU_APPEAR_DELAY_MS));
+                const panels = document.querySelectorAll('div.cdk-overlay-container div.mat-mdc-menu-panel, body > div.mat-mdc-menu-panel');
+                return panels[panels.length - 1];
+            },
+            closeMenu(trigger) {
+                try { trigger.click(); } catch {}
+            }
+        });
 
-        const panels = document.querySelectorAll('div.cdk-overlay-container div.mat-mdc-menu-panel, body > div.mat-mdc-menu-panel');
-        const menu = panels.length > 0 ? panels[panels.length - 1] : null;
-        if (!menu) {
-            console.error("GM Chat: Could not find menu panel.");
-            try { btn.click(); } catch (e) {}
-            return false;
-        }
-
-        const delBtn = findChatDeleteButtonInMenu(menu);
-        if (!delBtn) {
-            console.error("GM Chat: Could not find 'Delete' button in menu:", menu);
-            try { btn.click(); } catch (e) {}
+        if (failure) {
+            const messages = {
+                'missing-trigger': "Could not find 'more options' button:",
+                'missing-menu': 'Could not find menu panel.',
+                'missing-command': "Could not find 'Delete' button in menu:"
+            };
+            console.error('GM Chat:', messages[failure], failure === 'missing-trigger' ? turnElement : menu);
             return false;
         }
 
-        delBtn.click();
         await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_DELETES_MS));
         return true;
     }
@@ -1192,7 +1178,7 @@
         }
     }
 
-    console.log("AI Studio Bulk Chat Turn & Library Item Selector/Deleter (v0.7.0): Waiting for document ready state...");
+    console.log("AI Studio Bulk Chat Turn & Library Item Selector/Deleter (v0.7.1): Waiting for document ready state...");
     if (document.readyState === 'complete' || document.readyState === 'interactive') {
         console.log("GM Document ready, starting initialization soon...");
         setTimeout(initialize, 1300);
